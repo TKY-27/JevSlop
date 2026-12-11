@@ -1,74 +1,34 @@
 # JevSlop — Frozen Experiment Protocol
 
-This file exists to prevent changing the test after seeing convenient results.
+This protocol freezes the evaluation rules prior to inspecting outcomes so the rubric and classification policy cannot be tuned post hoc.
 
-## Question
+## Research Question
 
-Can Jev make a useful whole-article writing-quality judgment, alongside eight transparent detail signals, using only the article title and body and the rubric in `SPEC.md`?
+Can TypeSafe Jev produce a useful whole-article writing-quality judgment alongside eight transparent detail signals using only `{ title, body }` and the frozen rubric in [SPEC.md](SPEC.md)?
 
-This is **not** an experiment that proves AI authorship. A human article can score poorly and an AI-assisted article can score well.
+This experiment evaluates writing quality, not AI authorship: human prose can score poorly, and well-edited AI-assisted prose can score well.
 
-## Groups
+## Article Groups
 
-Prepare the URLs before examining Jev results.
+Select and record candidate URLs before inspecting any Jev output:
 
-### A — Known AI-heavy
-- The user's two existing note articles that the user knows were written mostly with AI assistance.
-- Record that provenance outside JevSlop/Jev; do not reveal it to the model.
+- **Group A — Known AI-heavy**: Two existing `note.com` articles by the author known to be written predominantly with AI assistance (record provenance externally; never pass to Jev).
+- **Group B — Human control**: 3–5 articles with strong independent evidence of human authorship, preferably published before late 2022 (fame alone is not sufficient provenance).
+- **Group C — Current unknown (optional)**: 2–3 recent articles whose AI involvement is unknown; treat as unlabelled observations rather than human ground truth.
+- **Group D — Self-test**: The finished article reporting this experiment, evaluated once without modifying the rubric afterward.
 
-### B — Human control
-- Prefer 3–5 articles with strong reason to expect human authorship.
-- Strongest practical control: articles published before widespread generative-AI writing tools, ideally before late 2022.
-- Well-known authors are useful only if authorship provenance is reasonably clear; fame alone is not proof of no AI assistance.
+## Blinding and Frozen Analysis
 
-### C — Current unknown (optional)
-- 2–3 recent articles where AI use is genuinely unknown.
-- Treat them as unknown, not as human ground truth.
+- **Jev state**: Pass `{ title, body }` only (`stateMode: "title-and-body"`, rubric `overall-v1-title-body`, authorized 2026-09-18). Exclude URL, author, date, group, popularity, and expected labels from Jev state; attach metadata locally only after the response returns. The BYOK API key is transport authentication only.
+- **Primary outcome**: Report Jev's direct whole-article `choice` (`AI Slop` / `Not AI Slop`, policy `jev-overall-choice-v1` with no post-hoc numeric threshold) together with the continuous overall `AI Slop Score`, all eight normalized detail scores, probability distributions, and uncertainty. Do not replace the primary result with a detail-axis average or weighted sum.
+- **Amendment rule**: If a flaw is found after viewing results, preserve and report the original run intact; treat any modified rubric as a separate follow-up analysis.
 
-### D — Self-test
-- After the final Jev note article is finished, evaluate that article itself as a final demonstration.
-- Do not change the scoring rubric afterward merely to improve this result.
+## Recorded Fields and Reporting
 
-## Blinding
+For each evaluated article, record:
 
-The Jev state must contain exactly `{ title, body }`: the original article title and normalized visible body. The user authorized this change on 2026-09-18 before the first evaluation; use `overall-v1-title-body` for this protocol. Title and body can themselves reveal context; do not add separate source metadata or rewrite the prose. Do not send author, URL, date, group, expected label, article popularity, or any statement such as “this was AI-written.”
+- Group/article identifier and publication date/era (when known)
+- Character count, extraction mode (`full-body`), `stateMode` (`title-and-body`), rubric (`overall-v1-title-body`), and classification policy (`jev-overall-choice-v1`)
+- Overall `AI Slop Score`, overall `choice`, all eight normalized detail scores, raw SDK probability distributions/uncertainty fields, model version (`jev-1.13.0`), and request latency
 
-The app may attach those fields to local result metadata after the response is returned.
-
-The user's API key is transport-only authentication. It is not experiment state and is never included in Jev's request body, result metadata, or exports.
-
-## Frozen analysis
-
-Use the direct whole-article Score and choice from `SPEC.md` for the primary result. Keep the eight dimensions as separate detail evidence; do not recompute the primary result from their average or weights.
-
-If a flaw is discovered after results are seen, keep the original result, document the flaw, and treat any changed rubric as a separate second analysis rather than silently replacing the first.
-
-The UI uses Jev's direct overall choice: `AI Slop` or `Not AI Slop`. This is a writing-quality judgment, not an AI-authorship detector or ground truth. The primary analysis must still report the continuous overall Score, each detail dimension and uncertainty. Do not replace the choice with a threshold after examining outcomes.
-
-## Data to record
-
-For every article record:
-- article/group identifier
-- publication era/date when known
-- character count
-- all eight normalized scores
-- raw Jev probabilities/uncertainty data exposed by the SDK
-- overall Jev AI Slop Score and choice
-- evaluation latency
-- model/version identifier if the API exposes it
-- extraction mode and whether chunking occurred
-- state mode (`title-and-body`) and rubric version (`overall-v1-title-body`)
-- display classification, no threshold, and policy (`jev-overall-choice-v1`)
-
-For the note article, preserve screenshots of a few representative results and export the final comparison as CSV/JSON.
-
-## Interpretation
-
-Interesting outcomes include both successes and failures:
-- AI-heavy articles score materially higher than human controls.
-- Some AI-heavy writing scores low because it was edited well.
-- Some human writing scores high because it is generic/repetitive.
-- Individual axes can explain a different reader impression from the direct overall judgment.
-- Jev is uncertain on specific dimensions.
-
-Do not hide counterexamples. They are part of the result and make the eventual article more credible.
+Export the comparison table as CSV/JSON and retain representative screenshots. Report counterexamples openly—including well-edited AI-heavy articles that score low, generic human articles that score high, divergence between individual axes and the whole-article `choice`, and high-uncertainty dimensions.
