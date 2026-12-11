@@ -1,60 +1,62 @@
 # JevSlop
 
-JevSlop asks TypeSafe Jev for a whole-article writing-quality judgment and eight detail signals. It shows a transparent AI Slop Score; it is not an AI-authorship detector. [日本語版](README.ja.md)
+English | [日本語](README.ja.md)
 
-## What it does
+JevSlop evaluates public `note.com` articles with [TypeSafe Jev](https://typesafe.ai/), returning a whole-article writing-quality judgment (`AI Slop` / `Not AI Slop`), a continuous **AI Slop Score (0–100)**, and eight atomic detail signals. It measures reader-facing writing characteristics—not AI authorship.
 
-Paste a public `https://note.com/<user>/n/<article-id>` URL, then choose **Analyze**. JevSlop fetches the article, extracts its title and visible body, asks Jev for a whole-article AI Slop judgment and score, and shows eight separate writing-quality detail signals.
+## Overview
 
-- Japanese and English UI, selected from the browser language on first visit.
-- Eight atomic detail `Score` questions plus a Jev overall `Score` and `choice` in one `systemOne` request.
-- Jev-derived overall `AI Slop Score` from 0–100, per-axis distributions, confidence, timing, and comparison history.
-- CSV/JSON exports contain numeric results and metadata, never the article body or API key.
-- Full-body evaluation only: no silent truncation or chunking.
-- Reduced-motion, keyboard, focus, Escape-to-close, and mobile support.
-- `public/logo.svg`, `public/favicon.svg`, and a 1200×630 `public/og-image.png` provide the shared brand and social metadata assets.
+Paste a public `https://note.com/<user>/n/<article-id>` URL and choose **Analyze**. A same-origin Cloudflare Pages Function fetches the article, extracts its title and visible body, and submits a single `systemOne` request to TypeSafe Jev (`jev-1.13.0`).
 
-The primary `AI Slop` / `Not AI Slop` label is Jev's whole-article choice, not an average or weighted sum of the eight detail axes. It describes writing characteristics: a human article can score high, and AI-assisted writing can score low. The result must not be read as an authorship probability.
+- **Direct whole-article judgment**: The primary `AI Slop` / `Not AI Slop` label and `AI Slop Score` come directly from Jev's whole-article `choice` and five-level `Score` questions—not an average or weighted sum of the eight detail axes. A human-written article can score high, and well-edited AI-assisted prose can score low.
+- **Eight detail axes**: Four positive dimensions (`informationDensity`, `specificity`, `personalEvidence`, `coherence`) and four negative dimensions (`redundancy`, `genericness`, `templatePhrasing`, `unnecessaryVerbosity`), each normalized to 0–100 (`score * 25`) with raw probability distributions, uncertainty metadata, and request latency.
+- **Full-body blind evaluation**: Jev receives `{ title, body }` only—never the URL, author, date, or comparison group—and evaluates the full text without silent truncation or chunking.
+- **Session-only comparison and export**: Compare multiple articles within the current tab and export numeric scores and metadata as CSV or JSON (article text and API keys are never exported).
+- **Bilingual, accessible UI**: Japanese and English interface (auto-selected from browser locale on first visit) with keyboard navigation, `Escape`-to-close dialogs, `prefers-reduced-motion` support, and responsive layouts.
 
-## Bring Your Own Key
+## Bring Your Own Key (BYOK)
 
-Open **Settings** from the fixed gear button in the top-right corner and enter your own TypeSafe API key. The password field does not reveal a saved key. The key is held only in memory and `sessionStorage`; it is not stored in `localStorage` and is cleared when the tab closes.
+Open **Settings** (top-right gear button) and enter your TypeSafe API key:
 
-No operator key is required. Do not put `TYPESAFE_API_KEY` in Cloudflare Pages variables for this application.
+- Stored only in JavaScript memory and `sessionStorage` (never `localStorage`, URLs, exports, or source) and cleared when the tab closes.
+- No shared operator key is used. Do not set `TYPESAFE_API_KEY` in Cloudflare Pages environment variables.
 
-## Privacy and data flow
+## Data Flow and Privacy
 
 ```text
-Browser -- same-origin POST + Authorization header --> JevSlop Pages Function
-Pages Function -- fetch public note HTML --> note.com
-Pages Function -- title/body + user's key --> TypeSafe API
+Browser ── POST /api/evaluate (Authorization header) ──▶ Cloudflare Pages Function
+                                                               │
+                                         ┌─────────────────────┴─────────────────────┐
+                                         ▼                                           ▼
+                            GET public note.com HTML                  POST { title, body } + key
+                                     note.com                               api.typesafe.ai
 ```
 
-During analysis, the browser sends the key through the same-origin `/api/evaluate` Cloudflare Pages Function, which validates the note host and redirects, extracts only the title/body needed for evaluation, and forwards the key to the fixed TypeSafe endpoint. JevSlop application code does not store or log the key; the Function does not persist it or include it in responses or exports. Cloudflare infrastructure processing and observability metadata follow Cloudflare's policies, and TypeSafe API processing follows TypeSafe's policies. The SDK runs with logging off and retries disabled.
+The Pages Function (`functions/api/evaluate.ts`) enforces same-origin `POST` requests, validates `note.com` hosts across every redirect hop, extracts `{ title, body }`, and forwards the `Authorization` header solely to `https://api.typesafe.ai` with SDK logging and automatic retries disabled. Neither the frontend nor the Function logs or persists API keys or article bodies. Infrastructure processing follows Cloudflare's and TypeSafe's respective policies; see [SECURITY.md](SECURITY.md).
 
-TypeSafe receives exactly `{ title, body }`. URL, author, date, comparison labels, and experiment groups are excluded from Jev state. The article body is not kept in browser history or result exports; result history exists in the current tab's memory only.
+## Development
 
-## Local development
-
-Requirements: Node.js 22.12+.
+Requires **Node.js 22.12+**.
 
 ```sh
 npm install
 npm run dev
 ```
 
-`npm run dev` builds the static export and starts the Pages Functions-compatible local server at `http://localhost:8788`. Enter your key in the Settings dialog; no `.env` file is needed. For checks:
+`npm run dev` builds the static Next.js export and starts the local Cloudflare Pages Functions server at `http://localhost:8788`. Enter your TypeSafe API key in Settings (no `.env` file is required).
 
-```sh
-npm test
-npm run lint
-npm run typecheck
-npm run build
-```
+| Command | Description |
+| --- | --- |
+| `npm test` | Run unit and boundary tests |
+| `npm run lint` | Run ESLint |
+| `npm run typecheck` | Run TypeScript type checking |
+| `npm run build` | Build the static export into `out/` |
 
-## Cloudflare Pages deployment
+See [SPEC.md](SPEC.md) for the frozen rubric and evaluation contract, and [EXPERIMENT.md](EXPERIMENT.md) for the blind evaluation protocol.
 
-Connect [TKY-27/JevSlop](https://github.com/TKY-27/JevSlop) to Cloudflare Pages with these values:
+## Cloudflare Pages Deployment
+
+Connect [`TKY-27/JevSlop`](https://github.com/TKY-27/JevSlop) to Cloudflare Pages:
 
 | Setting | Value |
 | --- | --- |
@@ -62,17 +64,15 @@ Connect [TKY-27/JevSlop](https://github.com/TKY-27/JevSlop) to Cloudflare Pages 
 | Production branch | `main` |
 | Build command | `npx next build` |
 | Build output directory | `out` |
-| Root directory | `/` (repository root) |
-| Environment variables | None required |
+| Root directory | `/` |
+| Environment variables | None |
 
-The static UI is a Next.js export. The repository's `functions/` directory supplies the `/api/evaluate` Pages Function automatically; do not remove it and do not add a shared TypeSafe secret. The dashboard Git integration performs the production deploy; no manual Cloudflare deploy command is required.
-
-For public operation, configure Cloudflare rate limiting for `/api/evaluate` as appropriate. The Function's Origin and `Sec-Fetch-Site` checks are not rate limiting or authentication.
+Cloudflare Pages serves `out/` and automatically mounts `functions/api/evaluate.ts` at `/api/evaluate`. For public deployments, configure Cloudflare rate limiting on `/api/evaluate`; `Origin` and `Sec-Fetch-Site` checks protect request origin only, not quota or user identity.
 
 ## Limitations
 
-Only public, free, full-text note articles are supported. Private, paid, deleted, non-HTML, oversized, or unsupported-layout pages fail closed. Images, audio, video, and embedded content are not evaluated. TypeSafe limits, network failures, and Japanese/English calibration differences can affect results; confidence is not a correctness guarantee.
+Only public, free, full-text `note.com` articles with at least 100 Unicode characters (HTML up to 3 MiB) are supported. Paid, private, deleted, non-HTML, oversized, or unrecognized layouts fail closed. Images, audio, video, and embeds are not evaluated. TypeSafe token limits (`64k` total / `32k` per state + question), network conditions, and cross-language calibration differences affect results; confidence metrics are not a guarantee of ground truth.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)
